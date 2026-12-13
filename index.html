@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Street Signal</title>
+<meta name="claude:search" content="Street Signal is a watchlist and momentum-screener app for Indian stock market (NSE/BSE) tickers. Add stocks to a personal watchlist to see live price, change percent, day range, volume and 52-week range with a sparkline. Run a momentum screener that ranks a list of stocks by short-term technical signals (volume surge, RSI, moving-average breakout) to surface names worth a closer look. Looks like a dark financial terminal crossed with a newspaper stock ticker. Install it as a Mac desktop app from Claude.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f3f5f8;
+    --surface: #ffffff;
+    --surface-2: #e9edf3;
+    --border: #d6dce6;
+    --text: #141a26;
+    --text-dim: #5b6578;
+    --accent: #b8860c;
+    --accent-ink: #141a26;
+    --accent-2: #0d8c82;
+    --pos: #0a8f4f;
+    --neg: #c23b3b;
+    --pos-bg: rgba(10,143,79,0.12);
+    --neg-bg: rgba(194,59,59,0.12);
+    --radius: 10px;
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1420;
+      --surface: #161d2e;
+      --surface-2: #1d2740;
+      --border: #2a3650;
+      --text: #e8ecf5;
+      --text-dim: #93a0bf;
+      --accent: #e3b341;
+      --accent-ink: #141a26;
+      --accent-2: #4fd1c5;
+      --pos: #3ddc84;
+      --neg: #ff6b6b;
+      --pos-bg: rgba(61,220,132,0.12);
+      --neg-bg: rgba(255,107,107,0.12);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1420;
+    --surface: #161d2e;
+    --surface-2: #1d2740;
+    --border: #2a3650;
+    --text: #e8ecf5;
+    --text-dim: #93a0bf;
+    --accent: #e3b341;
+    --accent-ink: #141a26;
+    --accent-2: #4fd1c5;
+    --pos: #3ddc84;
+    --neg: #ff6b6b;
+    --pos-bg: rgba(61,220,132,0.12);
+    --neg-bg: rgba(255,107,107,0.12);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; margin: 0; text-wrap: balance; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  button {
+    font-family: var(--font-body);
+    cursor: pointer;
+  }
+  input, select, textarea {
+    font-family: var(--font-body);
+  }
+  a { color: var(--accent-2); }
+
+  /* ---- titlebar / drag region ---- */
+  .titlebar {
+    -webkit-app-region: drag;
+    app-region: drag;
+    height: 40px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .titlebar .brand {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+    margin-right: auto;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .titlebar .brand .logo { font-family: var(--font-display); font-weight: 700; font-size: 16px; letter-spacing: 0.2px; }
+  .titlebar .brand .tagline { font-size: 11px; color: var(--text-dim); }
+  .titlebar button, .titlebar .clock {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+  .clock { font-size: 12px; color: var(--text-dim); font-family: var(--font-mono); }
+
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: filter 0.1s ease;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { filter: brightness(0.95); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn.ghost { background: transparent; }
+  .btn.small { padding: 4px 9px; font-size: 12px; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn.icon-only { padding: 6px 8px; }
+
+  /* ---- app shell ---- */
+  .shell { flex: 1; display: flex; min-height: 0; }
+  nav.rail {
+    flex: none;
+    width: 176px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  nav.rail .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    color: var(--text-dim);
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    text-align: left;
+    width: 100%;
+  }
+  nav.rail .nav-item:hover { background: var(--surface-2); color: var(--text); }
+  nav.rail .nav-item.active { background: var(--surface-2); color: var(--text); }
+  nav.rail .nav-item.active .dot { background: var(--accent); }
+  nav.rail .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); flex: none; }
+  nav.rail .rail-footer { margin-top: auto; font-size: 11px; color: var(--text-dim); padding: 10px 12px; line-height: 1.5; }
+
+  main.view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 22px 28px 40px;
+  }
+  .view-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 18px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .view-head h2 { font-size: 22px; }
+  .view-head .sub { font-size: 12.5px; color: var(--text-dim); margin-top: 3px; }
+  .head-actions { display: flex; gap: 8px; align-items: center; }
+
+  .banner {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    font-size: 12.5px;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+    line-height: 1.5;
+  }
+  .banner.warn { border-color: var(--neg); background: var(--neg-bg); color: var(--text); }
+  .banner strong { color: var(--text); }
+
+  /* ---- add form ---- */
+  .add-form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .add-form input[type=text] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 13.5px;
+    width: 180px;
+  }
+  .add-form select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 13.5px;
+  }
+  .add-form input:focus, .add-form select:focus { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+
+  /* ---- watchlist cards ---- */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    position: relative;
+  }
+  .card .row1 { display: flex; justify-content: space-between; align-items: flex-start; }
+  .card .sym { font-weight: 700; font-size: 15px; letter-spacing: 0.2px; }
+  .card .name { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+  .card .remove {
+    background: none; border: none; color: var(--text-dim); font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: 5px;
+  }
+  .card .remove:hover { background: var(--surface-2); color: var(--neg); }
+  .card .price { font-size: 24px; font-weight: 600; margin-top: 10px; }
+  .card .chg { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 600; padding: 2px 7px; border-radius: 20px; margin-left: 8px; }
+  .chg.pos { color: var(--pos); background: var(--pos-bg); }
+  .chg.neg { color: var(--neg); background: var(--neg-bg); }
+  .card .spark { margin: 10px 0 8px; }
+  .card .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 11.5px; color: var(--text-dim); border-top: 1px solid var(--border); padding-top: 8px; }
+  .card .stats b { color: var(--text); font-weight: 600; }
+  .card .stale { position: absolute; top: 10px; right: 36px; font-size: 10px; color: var(--text-dim); }
+  .empty {
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 13.5px;
+  }
+
+  /* ---- screener ---- */
+  .scan-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .progress-wrap { flex: 1; min-width: 160px; height: 6px; background: var(--surface-2); border-radius: 4px; overflow: hidden; display: none; }
+  .progress-wrap.active { display: block; }
+  .progress-bar { height: 100%; background: var(--accent-2); width: 0%; transition: width 0.3s ease; }
+  .scan-status { font-size: 12px; color: var(--text-dim); font-family: var(--font-mono); }
+
+  table.results { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.results th {
+    text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--text-dim); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--border);
+  }
+  table.results td { padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  table.results tr:hover td { background: var(--surface-2); }
+  table.results .rank { color: var(--text-dim); width: 28px; }
+  .verdict { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 20px; white-space: nowrap; }
+  .verdict.strong { color: var(--pos); background: var(--pos-bg); }
+  .verdict.building { color: var(--accent-2); background: rgba(79,209,197,0.14); }
+  .verdict.weak { color: var(--text-dim); background: var(--surface-2); }
+  .verdict.hot { color: var(--neg); background: var(--neg-bg); }
+
+  /* ---- settings ---- */
+  .settings-grid { display: flex; flex-direction: column; gap: 22px; max-width: 560px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12.5px; font-weight: 600; color: var(--text-dim); }
+  .field .hint { font-size: 11.5px; color: var(--text-dim); }
+  .field input[type=text], .field input[type=password], .field input[type=number], .field textarea {
+    background: var(--surface); border: 1px solid var(--border); color: var(--text);
+    border-radius: 7px; padding: 9px 11px; font-size: 13.5px; width: 100%;
+  }
+  .field textarea { font-family: var(--font-mono); font-size: 12.5px; min-height: 90px; resize: vertical; line-height: 1.5; }
+  .field-row { display: flex; gap: 10px; align-items: center; }
+  .key-row { display: flex; gap: 8px; }
+  .key-row input { flex: 1; }
+  .section-title { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 8px;
+    font-size: 12.5px; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body>
+
+<div class="titlebar" id="titlebar">
+  <div class="brand">
+    <span class="logo">Street Signal</span>
+    <span class="tagline">NSE · BSE watchlist &amp; momentum screener</span>
+  </div>
+  <span class="clock mono" id="clock"></span>
+  <button class="btn small ghost" id="themeBtn" title="Toggle theme">◐</button>
+  <button class="btn small primary" id="installBtn" style="display:none;"></button>
+</div>
+
+<div class="shell">
+  <nav class="rail">
+    <button class="nav-item active" data-view="watchlist"><span class="dot"></span>Watchlist</button>
+    <button class="nav-item" data-view="screener"><span class="dot"></span>Screener</button>
+    <button class="nav-item" data-view="settings"><span class="dot"></span>Settings</button>
+    <div class="rail-footer">Data via Twelve Data.<br>Educational use only —<br>not investment advice.</div>
+  </nav>
+
+  <main class="view" id="view-watchlist">
+    <div class="view-head">
+      <div>
+        <h2>Watchlist</h2>
+        <div class="sub" id="wlSub">—</div>
+      </div>
+      <div class="head-actions">
+        <button class="btn small" id="refreshWlBtn">↻ Refresh</button>
+        <label class="btn small" style="gap:6px;">
+          <input type="checkbox" id="autoRefreshToggle" style="margin:0;"> Auto-refresh
+        </label>
+      </div>
+    </div>
+    <div id="apiKeyBanner" class="banner warn" style="display:none;">
+      No API key set. Go to <strong>Settings</strong> and add a free Twelve Data API key to fetch live quotes.
+    </div>
+    <div id="fetchErrorBanner" class="banner warn" style="display:none;"></div>
+    <form class="add-form" id="addForm">
+      <input type="text" id="addSymbol" placeholder="Symbol, e.g. RELIANCE" autocomplete="off">
+      <select id="addExchange">
+        <option value="NSE">NSE</option>
+        <option value="BSE">BSE</option>
+      </select>
+      <button type="submit" class="btn primary">+ Add to watchlist</button>
+    </form>
+    <div class="cards" id="wlCards"></div>
+  </main>
+
+  <main class="view" id="view-screener" style="display:none;">
+    <div class="view-head">
+      <div>
+        <h2>Momentum screener</h2>
+        <div class="sub">Ranks stocks by short-term technical momentum — a heuristic signal, not a forecast.</div>
+      </div>
+    </div>
+    <div class="banner">
+      <strong>What this is:</strong> a rules-based scan over recent price &amp; volume action (volume surge, RSI, moving-average trend, new highs). It surfaces stocks with momentum building right now. It cannot and does not predict future price moves. Always do your own research before trading.
+    </div>
+    <div class="scan-controls">
+      <select id="scanUniverse" class="btn small" style="padding:6px 10px;">
+        <option value="nifty50">Nifty 50 (default list)</option>
+        <option value="watchlist">My watchlist</option>
+      </select>
+      <button class="btn primary small" id="scanBtn">▶ Run scan</button>
+      <div class="progress-wrap" id="scanProgressWrap"><div class="progress-bar" id="scanProgressBar"></div></div>
+      <span class="scan-status" id="scanStatus"></span>
+    </div>
+    <div id="scanEmpty" class="empty">No scan yet. Choose a universe above and click Run scan.<br>A full Nifty 50 scan respects your API rate limit and can take a few minutes — that's expected.</div>
+    <div style="overflow-x:auto;">
+      <table class="results" id="scanTable" style="display:none;">
+        <thead>
+          <tr>
+            <th class="rank">#</th><th>Symbol</th><th>Price</th><th>1D%</th><th>3D%</th><th>Vol surge</th><th>RSI(14)</th><th>Signal</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="scanBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <main class="view" id="view-settings" style="display:none;">
+    <div class="view-head"><div><h2>Settings</h2><div class="sub">API access, scan universe and limits.</div></div></div>
+    <div class="settings-grid">
+      <div class="field">
+        <div class="section-title">Twelve Data API key</div>
+        <div class="hint">Free at twelvedata.com — used to fetch NSE/BSE quotes and daily price history. Stored only on this device.</div>
+        <div class="key-row">
+          <input type="password" id="apiKeyInput" placeholder="Paste your API key">
+          <button class="btn small" id="toggleKeyVisBtn" type="button">Show</button>
+          <button class="btn small primary" id="saveKeyBtn" type="button">Save</button>
+        </div>
+      </div>
+      <div class="field">
+        <div class="section-title">Rate limit</div>
+        <div class="hint">Credits per minute allowed by your Twelve Data plan. Free plan is 8/min — leave some headroom.</div>
+        <div class="field-row">
+          <input type="number" id="creditsPerMinInput" min="1" max="100" style="width:90px;">
+          <span class="hint">credits / minute</span>
+        </div>
+      </div>
+      <div class="field">
+        <div class="section-title">Nifty 50 scan list</div>
+        <div class="hint">Comma-separated NSE symbols used by the screener's default universe. Index constituents change occasionally — edit if yours has drifted.</div>
+        <textarea id="universeInput" spellcheck="false"></textarea>
+        <div>
+          <button class="btn small" id="resetUniverseBtn" type="button">Reset to default list</button>
+        </div>
+      </div>
+      <div class="field">
+        <div class="section-title">About</div>
+        <div class="hint">
+          Street Signal is a personal tool: it stores your watchlist and settings only in this app, on this device. Quotes are delayed per your Twelve Data plan (free tier is end-of-day / delayed, not tick-by-tick real time). The momentum screener is a transparent heuristic — every number behind its verdict is shown in the table — and is not financial advice.
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+const LS_KEYS = { watchlist: 'ss.watchlist', apiKey: 'ss.apiKey', creditsPerMin: 'ss.creditsPerMin', universe: 'ss.universe', theme: 'ss.theme', autoRefresh: 'ss.autoRefresh' };
+
+const DEFAULT_UNIVERSE = [
+  ['RELIANCE','Reliance Industries'],['TCS','Tata Consultancy Services'],['HDFCBANK','HDFC Bank'],
+  ['ICICIBANK','ICICI Bank'],['INFY','Infosys'],['HINDUNILVR','Hindustan Unilever'],['ITC','ITC'],
+  ['SBIN','State Bank of India'],['BHARTIARTL','Bharti Airtel'],['BAJFINANCE','Bajaj Finance'],
+  ['LT','Larsen & Toubro'],['KOTAKBANK','Kotak Mahindra Bank'],['AXISBANK','Axis Bank'],
+  ['ASIANPAINT','Asian Paints'],['MARUTI','Maruti Suzuki'],['SUNPHARMA','Sun Pharma'],
+  ['TITAN','Titan Company'],['ULTRACEMCO','UltraTech Cement'],['NESTLEIND','Nestle India'],
+  ['WIPRO','Wipro'],['ADANIENT','Adani Enterprises'],['ADANIPORTS','Adani Ports'],
+  ['NTPC','NTPC'],['POWERGRID','Power Grid Corp'],['M&M','Mahindra & Mahindra'],
+  ['TATAMOTORS','Tata Motors'],['TATASTEEL','Tata Steel'],['JSWSTEEL','JSW Steel'],
+  ['HCLTECH','HCL Technologies'],['TECHM','Tech Mahindra'],['BAJAJFINSV','Bajaj Finserv'],
+  ['DRREDDY',"Dr. Reddy's Labs"],['CIPLA','Cipla'],['GRASIM','Grasim Industries'],
+  ['BRITANNIA','Britannia Industries'],['EICHERMOT','Eicher Motors'],['HEROMOTOCO','Hero MotoCorp'],
+  ['DIVISLAB',"Divi's Laboratories"],['COALINDIA','Coal India'],['BPCL','BPCL'],
+  ['ONGC','ONGC'],['HINDALCO','Hindalco Industries'],['UPL','UPL'],
+  ['SBILIFE','SBI Life Insurance'],['HDFCLIFE','HDFC Life Insurance'],['INDUSINDBK','IndusInd Bank'],
+  ['APOLLOHOSP','Apollo Hospitals'],['BAJAJ-AUTO','Bajaj Auto'],['LTIM','LTIMindtree'],
+  ['TATACONSUM','Tata Consumer Products'],['SHRIRAMFIN','Shriram Finance']
+];
+const NAME_LOOKUP = Object.fromEntries(DEFAULT_UNIVERSE.map(([s,n]) => [s, n]));
+
+function load(key, fallback) {
+  try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+  catch (e) { return fallback; }
+}
+function save(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+
+let state = {
+  watchlist: load(LS_KEYS.watchlist, []), // [{symbol, exchange}]
+  apiKey: load(LS_KEYS.apiKey, ''),
+  creditsPerMin: load(LS_KEYS.creditsPerMin, 6),
+  universe: load(LS_KEYS.universe, DEFAULT_UNIVERSE.map(d => d[0]).join(', ')),
+  quotes: {},      // key "SYMBOL:EXCHANGE" -> quote data
+  series: {},      // key -> {closes, highs, lows, volumes} oldest->newest
+  autoRefresh: load(LS_KEYS.autoRefresh, false),
+};
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function keyOf(symbol, exchange) { return symbol.toUpperCase() + ':' + (exchange || 'NSE').toUpperCase(); }
+
+/* ---------------- rate-limited API client ---------------- */
+const BASE = 'https://api.twelvedata.com';
+let lastBatchAt = 0;
+
+async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function apiBatch(path, symbols, extraParams) {
+  if (!state.apiKey) throw new Error('NO_KEY');
+  if (!symbols.length) return {};
+  const chunkSize = Math.max(1, Math.min(symbols.length, state.creditsPerMin));
+  const out = {};
+  for (let i = 0; i < symbols.length; i += chunkSize) {
+    const chunk = symbols.slice(i, i + chunkSize);
+    const waitMs = 61000 - (Date.now() - lastBatchAt);
+    if (lastBatchAt && waitMs > 0) await sleep(waitMs);
+    const url = new URL(BASE + path);
+    url.searchParams.set('symbol', chunk.join(','));
+    url.searchParams.set('apikey', state.apiKey);
+    for (const k in (extraParams || {})) url.searchParams.set(k, extraParams[k]);
+    lastBatchAt = Date.now();
+    let res;
+    try {
+      res = await fetch(url.toString());
+    } catch (e) {
+      throw new Error('NETWORK_BLOCKED');
+    }
+    let json;
+    try { json = await res.json(); } catch (e) { throw new Error('BAD_RESPONSE'); }
+    if (json.status === 'error' || json.code >= 400) {
+      throw new Error(json.message || 'API_ERROR');
+    }
+    if (chunk.length === 1) {
+      out[chunk[0]] = json;
+    } else {
+      Object.assign(out, json);
+    }
+  }
+  return out;
+}
+
+async function fetchQuotes(symbolKeys) {
+  const data = await apiBatch('/quote', symbolKeys, {});
+  for (const k of symbolKeys) {
+    const d = data[k];
+    if (d && !d.status) state.quotes[k] = d;
+  }
+}
+
+async function fetchSeries(symbolKeys, outputsize) {
+  const data = await apiBatch('/time_series', symbolKeys, { interval: '1day', outputsize: String(outputsize || 60) });
+  for (const k of symbolKeys) {
+    const d = data[k];
+    if (!d || !d.values) continue;
+    const vals = d.values.slice().reverse(); // oldest -> newest
+    state.series[k] = {
+      closes: vals.map(v => parseFloat(v.close)),
+      highs: vals.map(v => parseFloat(v.high)),
+      lows: vals.map(v => parseFloat(v.low)),
+      volumes: vals.map(v => parseFloat(v.volume || 0)),
+    };
+  }
+}
+
+function describeFetchError(err) {
+  const msg = String(err && err.message || err);
+  if (msg === 'NO_KEY') return 'Add a Twelve Data API key in Settings to fetch live data.';
+  if (msg === 'NETWORK_BLOCKED') return 'Live data calls are blocked here. Install Street Signal as a desktop app (button, top right) — the installed app can reach the data provider; the in-chat preview cannot.';
+  return 'Could not fetch data: ' + msg;
+}
+
+/* ---------------- technical indicators ---------------- */
+function sma(arr, period, endExclusive) {
+  endExclusive = endExclusive === undefined ? arr.length : endExclusive;
+  const start = endExclusive - period;
+  if (start < 0) return null;
+  let sum = 0;
+  for (let i = start; i < endExclusive; i++) sum += arr[i];
+  return sum / period;
+}
+
+function rsi14(closes) {
+  const period = 14;
+  if (closes.length < period + 1) return null;
+  let gains = 0, losses = 0;
+  for (let i = closes.length - period; i < closes.length; i++) {
+    const diff = closes[i] - closes[i - 1];
+    if (diff >= 0) gains += diff; else losses -= diff;
+  }
+  let avgGain = gains / period, avgLoss = losses / period;
+  if (avgLoss === 0) return 100;
+  const rs = avgGain / avgLoss;
+  return 100 - (100 / (1 + rs));
+}
+
+function momentumSignal(series) {
+  const { closes, highs, volumes } = series;
+  const n = closes.length;
+  if (n < 22) return null;
+  const last = closes[n - 1];
+  const chg1d = ((closes[n - 1] - closes[n - 2]) / closes[n - 2]) * 100;
+  const chg3d = n >= 4 ? ((closes[n - 1] - closes[n - 4]) / closes[n - 4]) * 100 : chg1d;
+  const avgVol20 = (() => {
+    const s = Math.max(0, n - 21);
+    const slice = volumes.slice(s, n - 1);
+    return slice.length ? slice.reduce((a, b) => a + b, 0) / slice.length : null;
+  })();
+  const volSurge = avgVol20 ? volumes[n - 1] / avgVol20 : 1;
+  const rsi = rsi14(closes);
+  const sma20 = sma(closes, 20);
+  const sma50 = n >= 50 ? sma(closes, 50) : null;
+  const prior20High = Math.max(...highs.slice(Math.max(0, n - 21), n - 1));
+  const breakout = last > prior20High;
+
+  let score = 0;
+  score += chg3d * 2.2;
+  score += chg1d * 1.0;
+  if (avgVol20) score += Math.max(0, Math.min(volSurge - 1, 3)) * 14;
+  if (rsi !== null) {
+    if (rsi >= 55 && rsi <= 75) score += 10;
+    else if (rsi > 80) score -= 12;
+    else if (rsi < 40) score -= 6;
+  }
+  if (breakout) score += 15;
+  if (sma50 !== null && last > sma20 && sma20 > sma50) score += 10;
+
+  let verdict = 'weak', verdictLabel = 'Weak';
+  if (rsi !== null && rsi > 82) { verdict = 'hot'; verdictLabel = 'Overbought'; }
+  else if (score >= 35) { verdict = 'strong'; verdictLabel = 'Strong momentum'; }
+  else if (score >= 15) { verdict = 'building'; verdictLabel = 'Building'; }
+
+  return { last, chg1d, chg3d, volSurge, rsi, breakout, score, verdict, verdictLabel };
+}
+
+/* ---------------- sparkline ---------------- */
+function drawSpark(canvas, closes, positive) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  if (!closes || closes.length < 2) return;
+  const min = Math.min(...closes), max = Math.max(...closes);
+  const range = (max - min) || 1;
+  const stepX = w / (closes.length - 1);
+  const color = positive ? getComputedStyle(document.documentElement).getPropertyValue('--pos').trim()
+                         : getComputedStyle(document.documentElement).getPropertyValue('--neg').trim();
+  ctx.beginPath();
+  closes.forEach((v, i) => {
+    const x = i * stepX;
+    const y = h - ((v - min) / range) * (h - 4) - 2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, color + '33'); grad.addColorStop(1, color + '02');
+  ctx.fillStyle = grad; ctx.fill();
+
+  ctx.beginPath();
+  closes.forEach((v, i) => {
+    const x = i * stepX;
+    const y = h - ((v - min) / range) * (h - 4) - 2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.stroke();
+
+  const lastX = w, lastY = h - ((closes[closes.length - 1] - min) / range) * (h - 4) - 2;
+  ctx.beginPath(); ctx.arc(lastX - 1.5, lastY, 2, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+}
+
+/* ---------------- render: watchlist ---------------- */
+function fmtINR(n) {
+  if (n === undefined || n === null || isNaN(n)) return '—';
+  return '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+}
+function fmtPct(n) {
+  if (n === undefined || n === null || isNaN(n)) return '—';
+  const s = n >= 0 ? '+' : '';
+  return s + n.toFixed(2) + '%';
+}
+function fmtVol(n) {
+  if (!n) return '—';
+  if (n >= 1e7) return (n / 1e7).toFixed(2) + 'Cr';
+  if (n >= 1e5) return (n / 1e5).toFixed(2) + 'L';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(n);
+}
+
+function renderWatchlist() {
+  const cardsEl = document.getElementById('wlCards');
+  const subEl = document.getElementById('wlSub');
+  document.getElementById('apiKeyBanner').style.display = state.apiKey ? 'none' : 'block';
+  subEl.textContent = state.watchlist.length
+    ? state.watchlist.length + ' stock' + (state.watchlist.length === 1 ? '' : 's') + ' tracked'
+    : 'No stocks yet — add your first one below.';
+
+  if (!state.watchlist.length) {
+    cardsEl.innerHTML = '';
+    cardsEl.appendChild(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Your watchlist is empty. Add an NSE or BSE symbol above to see live stats here.' }));
+    return;
+  }
+  cardsEl.innerHTML = '';
+  for (const item of state.watchlist) {
+    const k = keyOf(item.symbol, item.exchange);
+    const q = state.quotes[k];
+    const s = state.series[k];
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const price = q ? parseFloat(q.close) : null;
+    const pct = q ? parseFloat(q.percent_change) : null;
+    const isPos = pct !== null && pct >= 0;
+
+    card.innerHTML = `
+      <div class="row1">
+        <div>
+          <div class="sym">${escapeHtml(item.symbol)}</div>
+          <div class="name">${escapeHtml(NAME_LOOKUP[item.symbol] || item.exchange)}</div>
+        </div>
+        <button class="remove" data-remove="${escapeAttr(k)}" title="Remove">×</button>
+      </div>
+      <div class="price mono">${fmtINR(price)}${q ? `<span class="chg ${isPos ? 'pos' : 'neg'}">${isPos ? '▲' : '▼'} ${fmtPct(pct)}</span>` : ''}</div>
+      <div class="spark"><canvas width="212" height="40"></canvas></div>
+      <div class="stats">
+        <div>Day range <b>${q ? fmtINR(parseFloat(q.low)) + '–' + fmtINR(parseFloat(q.high)) : '—'}</b></div>
+        <div>Volume <b>${q ? fmtVol(parseFloat(q.volume)) : '—'}</b></div>
+        <div>52w range <b>${q && q.fifty_two_week ? fmtINR(parseFloat(q.fifty_two_week.low)) + '–' + fmtINR(parseFloat(q.fifty_two_week.high)) : '—'}</b></div>
+        <div>Prev close <b>${q ? fmtINR(parseFloat(q.previous_close)) : '—'}</b></div>
+      </div>
+    `;
+    cardsEl.appendChild(card);
+    const canvas = card.querySelector('canvas');
+    if (s && s.closes.length) drawSpark(canvas, s.closes.slice(-30), isPos);
+    card.querySelector('[data-remove]').onclick = () => {
+      state.watchlist = state.watchlist.filter(w => keyOf(w.symbol, w.exchange) !== k);
+      save(LS_KEYS.watchlist, state.watchlist);
+      renderWatchlist();
+    };
+  }
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escapeAttr(s) { return escapeHtml(s); }
+
+async function refreshWatchlist() {
+  const banner = document.getElementById('fetchErrorBanner');
+  banner.style.display = 'none';
+  if (!state.watchlist.length) return;
+  const keys = state.watchlist.map(w => keyOf(w.symbol, w.exchange));
+  const btn = document.getElementById('refreshWlBtn');
+  btn.disabled = true; btn.textContent = '↻ Refreshing…';
+  try {
+    await fetchQuotes(keys);
+    await fetchSeries(keys, 35);
+    save(LS_KEYS.watchlist, state.watchlist);
+  } catch (e) {
+    banner.textContent = describeFetchError(e);
+    banner.style.display = 'block';
+  } finally {
+    btn.disabled = false; btn.textContent = '↻ Refresh';
+    renderWatchlist();
+  }
+}
+
+/* ---------------- screener ---------------- */
+function parseUniverseInput() {
+  return state.universe.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+}
+
+async function runScan() {
+  const which = document.getElementById('scanUniverse').value;
+  const symbols = which === 'watchlist'
+    ? state.watchlist.map(w => w.symbol.toUpperCase())
+    : parseUniverseInput();
+  if (!symbols.length) { toast('Nothing to scan.'); return; }
+  if (!state.apiKey) { toast('Add an API key in Settings first.'); return; }
+
+  const keys = symbols.map(s => keyOf(s, 'NSE'));
+  const scanBtn = document.getElementById('scanBtn');
+  const wrap = document.getElementById('scanProgressWrap');
+  const bar = document.getElementById('scanProgressBar');
+  const status = document.getElementById('scanStatus');
+  scanBtn.disabled = true;
+  wrap.classList.add('active');
+  document.getElementById('scanEmpty').style.display = 'none';
+  document.getElementById('fetchErrorBanner').style.display = 'none';
+
+  const chunkSize = Math.max(1, Math.min(keys.length, state.creditsPerMin));
+  const results = [];
+  let done = 0;
+  try {
+    for (let i = 0; i < keys.length; i += chunkSize) {
+      const chunk = keys.slice(i, i + chunkSize);
+      const waitMs = 61000 - (Date.now() - lastBatchAt);
+      if (lastBatchAt && waitMs > 0) {
+        for (let t = Math.ceil(waitMs / 1000); t > 0; t--) {
+          status.textContent = `Waiting ${t}s to respect rate limit…`;
+          await sleep(1000);
+        }
+      }
+      await fetchSeries(chunk, 60);
+      done += chunk.length;
+      bar.style.width = Math.round((done / keys.length) * 100) + '%';
+      status.textContent = `Scanned ${done} / ${keys.length}`;
+      for (const k of chunk) {
+        const s = state.series[k];
+        if (!s) continue;
+        const sig = momentumSignal(s);
+        if (sig) results.push({ key: k, symbol: k.split(':')[0], ...sig });
+      }
+    }
+  } catch (e) {
+    const banner = document.getElementById('fetchErrorBanner');
+    banner.textContent = describeFetchError(e);
+    banner.style.display = 'block';
+  }
+
+  results.sort((a, b) => b.score - a.score);
+  renderScanResults(results);
+  scanBtn.disabled = false;
+  wrap.classList.remove('active');
+  status.textContent = results.length ? `Done — ${results.length} scanned, ranked by momentum score.` : '';
+}
+
+function renderScanResults(results) {
+  const table = document.getElementById('scanTable');
+  const body = document.getElementById('scanBody');
+  const empty = document.getElementById('scanEmpty');
+  if (!results.length) { table.style.display = 'none'; empty.style.display = 'block'; empty.textContent = 'No results yet. Run a scan to rank stocks by momentum.'; return; }
+  table.style.display = 'table'; empty.style.display = 'none';
+  body.innerHTML = '';
+  results.slice(0, 25).forEach((r, i) => {
+    const tr = document.createElement('tr');
+    const inWatchlist = state.watchlist.some(w => w.symbol.toUpperCase() === r.symbol);
+    tr.innerHTML = `
+      <td class="rank mono">${i + 1}</td>
+      <td><b>${escapeHtml(r.symbol)}</b><div style="font-size:10.5px;color:var(--text-dim);">${escapeHtml(NAME_LOOKUP[r.symbol] || '')}</div></td>
+      <td class="mono">${fmtINR(r.last)}</td>
+      <td class="mono" style="color:${r.chg1d >= 0 ? 'var(--pos)' : 'var(--neg)'}">${fmtPct(r.chg1d)}</td>
+      <td class="mono" style="color:${r.chg3d >= 0 ? 'var(--pos)' : 'var(--neg)'}">${fmtPct(r.chg3d)}</td>
+      <td class="mono">${r.volSurge ? r.volSurge.toFixed(2) + '×' : '—'}</td>
+      <td class="mono">${r.rsi !== null ? r.rsi.toFixed(0) : '—'}</td>
+      <td><span class="verdict ${r.verdict}">${escapeHtml(r.verdictLabel)}</span></td>
+      <td><button class="btn small ${inWatchlist ? 'ghost' : ''}" data-add="${escapeAttr(r.symbol)}" ${inWatchlist ? 'disabled' : ''}>${inWatchlist ? 'Added' : '+ Watch'}</button></td>
+    `;
+    body.appendChild(tr);
+  });
+  body.querySelectorAll('[data-add]').forEach(btn => {
+    btn.onclick = () => {
+      const sym = btn.getAttribute('data-add');
+      if (!state.watchlist.some(w => w.symbol.toUpperCase() === sym)) {
+        state.watchlist.push({ symbol: sym, exchange: 'NSE' });
+        save(LS_KEYS.watchlist, state.watchlist);
+        toast(sym + ' added to watchlist');
+        btn.textContent = 'Added'; btn.disabled = true; btn.classList.add('ghost');
+        renderWatchlist();
+      }
+    };
+  });
+}
+
+/* ---------------- settings ---------------- */
+function renderSettings() {
+  document.getElementById('apiKeyInput').value = state.apiKey;
+  document.getElementById('creditsPerMinInput').value = state.creditsPerMin;
+  document.getElementById('universeInput').value = state.universe;
+}
+
+document.getElementById('saveKeyBtn').onclick = () => {
+  state.apiKey = document.getElementById('apiKeyInput').value.trim();
+  save(LS_KEYS.apiKey, state.apiKey);
+  toast('API key saved');
+  renderWatchlist();
+};
+document.getElementById('toggleKeyVisBtn').onclick = (e) => {
+  const input = document.getElementById('apiKeyInput');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  e.target.textContent = show ? 'Hide' : 'Show';
+};
+document.getElementById('creditsPerMinInput').onchange = (e) => {
+  const v = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 6));
+  state.creditsPerMin = v;
+  save(LS_KEYS.creditsPerMin, v);
+};
+document.getElementById('universeInput').onchange = (e) => {
+  state.universe = e.target.value;
+  save(LS_KEYS.universe, state.universe);
+};
+document.getElementById('resetUniverseBtn').onclick = () => {
+  state.universe = DEFAULT_UNIVERSE.map(d => d[0]).join(', ');
+  save(LS_KEYS.universe, state.universe);
+  renderSettings();
+  toast('Scan list reset to default Nifty 50');
+};
+
+/* ---------------- add form ---------------- */
+document.getElementById('addForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const symInput = document.getElementById('addSymbol');
+  const sym = symInput.value.trim().toUpperCase();
+  const exch = document.getElementById('addExchange').value;
+  if (!sym) return;
+  if (state.watchlist.some(w => w.symbol.toUpperCase() === sym && w.exchange === exch)) {
+    toast(sym + ' is already on your watchlist');
+    return;
+  }
+  state.watchlist.push({ symbol: sym, exchange: exch });
+  save(LS_KEYS.watchlist, state.watchlist);
+  symInput.value = '';
+  renderWatchlist();
+  refreshWatchlist();
+};
+
+/* ---------------- routing ---------------- */
+const VIEWS = ['watchlist', 'screener', 'settings'];
+function setView(name) {
+  if (!VIEWS.includes(name)) name = 'watchlist';
+  VIEWS.forEach(v => {
+    document.getElementById('view-' + v).style.display = v === name ? 'block' : 'none';
+  });
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.view === name);
+  });
+  if (location.hash.slice(1) !== name) location.hash = '#' + name;
+}
+document.querySelectorAll('.nav-item').forEach(el => {
+  el.onclick = () => setView(el.dataset.view);
+});
+window.addEventListener('hashchange', () => setView(location.hash.slice(1)));
+
+/* ---------------- theme ---------------- */
+function applyTheme() {
+  const t = load(LS_KEYS.theme, null);
+  if (t) document.documentElement.setAttribute('data-theme', t);
+}
+document.getElementById('themeBtn').onclick = () => {
+  const current = document.documentElement.getAttribute('data-theme') ||
+    (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const next = current === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  save(LS_KEYS.theme, next);
+};
+
+/* ---------------- clock ---------------- */
+function tickClock() {
+  const el = document.getElementById('clock');
+  const now = new Date();
+  const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const hh = String(ist.getHours()).padStart(2, '0');
+  const mm = String(ist.getMinutes()).padStart(2, '0');
+  const ss = String(ist.getSeconds()).padStart(2, '0');
+  el.textContent = `${hh}:${mm}:${ss} IST`;
+}
+setInterval(tickClock, 1000);
+
+/* ---------------- auto refresh ---------------- */
+let autoTimer = null;
+function setAutoRefresh(on) {
+  state.autoRefresh = on;
+  save(LS_KEYS.autoRefresh, on);
+  if (autoTimer) clearInterval(autoTimer);
+  if (on) autoTimer = setInterval(refreshWatchlist, 90000);
+}
+document.getElementById('autoRefreshToggle').onchange = (e) => setAutoRefresh(e.target.checked);
+document.getElementById('refreshWlBtn').onclick = refreshWatchlist;
+document.getElementById('scanBtn').onclick = runScan;
+
+/* ---------------- icon for dock ---------------- */
+function drawAppIcon() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#161d2e'); grad.addColorStop(1, '#0f1420');
+  ctx.fillStyle = grad;
+  roundRect(ctx, 0, 0, 256, 256, 48); ctx.fill();
+  // bars (mini chart)
+  const bars = [60, 95, 75, 130, 110, 170];
+  const gold = '#e3b341', teal = '#4fd1c5';
+  const bw = 20, gap = 10, startX = 36;
+  bars.forEach((h, i) => {
+    ctx.fillStyle = i % 2 === 0 ? gold : teal;
+    const x = startX + i * (bw + gap);
+    roundRect(ctx, x, 200 - h, bw, h, 4);
+    ctx.fill();
+  });
+  // ascending signal line
+  ctx.beginPath();
+  ctx.moveTo(30, 150); ctx.lineTo(90, 110); ctx.lineTo(140, 130); ctx.lineTo(200, 60); ctx.lineTo(226, 40);
+  ctx.strokeStyle = '#e8ecf5'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(226, 40, 10, 0, Math.PI * 2); ctx.fillStyle = '#e8ecf5'; ctx.fill();
+  return c.toDataURL('image/png');
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/* ---------------- desktop capability ---------------- */
+async function setupDesktop() {
+  let desktop = null;
+  try { desktop = await window.claude?.use?.('desktop'); } catch (e) {}
+  const installBtn = document.getElementById('installBtn');
+
+  if (!desktop?.fs && !desktop?.install) {
+    // Not served by the Claude platform at all (e.g. opened as a raw file). Nothing to offer.
+    return;
+  }
+
+  if (!desktop?.app) {
+    // Running outside the installed app's own window: offer install/open.
+    const offer = async (state) => {
+      if (state === 'opened' || state === 'cancelled') return;
+      if (state === 'installed' && desktop.install.open) {
+        installBtn.style.display = 'inline-flex';
+        installBtn.textContent = '⤢ Open desktop app';
+        installBtn.onclick = () => desktop.install.open().then(offer).catch(() => {});
+      } else if (state === 'available') {
+        installBtn.style.display = 'inline-flex';
+        installBtn.textContent = '⬇ Install Mac app';
+        installBtn.onclick = () => desktop.install.request().then(offer).catch(() => {});
+      } else {
+        installBtn.style.display = 'none';
+      }
+    };
+    try { offer(await desktop.install.state()); } catch (e) {}
+  } else {
+    // Running inside the installed desktop app's own window.
+    installBtn.style.display = 'none';
+    try {
+      await desktop.app.dock.setIcon(drawAppIcon());
+    } catch (e) {}
+    try {
+      await desktop.window.setOptions({ width: 1040, height: 720, minWidth: 760, minHeight: 520 });
+    } catch (e) {}
+  }
+}
+
+/* ---------------- init ---------------- */
+applyTheme();
+tickClock();
+setView(location.hash.slice(1) || 'watchlist');
+renderWatchlist();
+renderSettings();
+document.getElementById('autoRefreshToggle').checked = state.autoRefresh;
+if (state.autoRefresh) setAutoRefresh(true);
+if (state.apiKey && state.watchlist.length) refreshWatchlist();
+setupDesktop();
+</script>
+</body>
+</html>
