@@ -331,7 +331,7 @@
     <button class="nav-item active" data-view="watchlist"><span class="dot"></span>Watchlist</button>
     <button class="nav-item" data-view="screener"><span class="dot"></span>Screener</button>
     <button class="nav-item" data-view="settings"><span class="dot"></span>Settings</button>
-    <div class="rail-footer">Data via Twelve Data.<br>Educational use only —<br>not investment advice.</div>
+    <div class="rail-footer">Data via <span id="dataSourceLabel">Twelve Data</span>.<br>Educational use only —<br>not investment advice.</div>
   </nav>
 
   <main class="view" id="view-watchlist">
@@ -381,7 +381,7 @@
       <div class="progress-wrap" id="scanProgressWrap"><div class="progress-bar" id="scanProgressBar"></div></div>
       <span class="scan-status" id="scanStatus"></span>
     </div>
-    <div id="scanEmpty" class="empty">No scan yet. Choose a universe above and click Run scan.<br>A full Nifty 50 scan respects your API rate limit and can take a few minutes — that's expected.</div>
+    <div id="scanEmpty" class="empty">No scan yet. Choose a universe above and click Run scan.<br>A full Nifty 50 scan respects your data source's rate limit and can take a little while — that's expected.</div>
     <div style="overflow-x:auto;">
       <table class="results" id="scanTable" style="display:none;">
         <thead>
@@ -398,6 +398,22 @@
     <div class="view-head"><div><h2>Settings</h2><div class="sub">API access, scan universe and limits.</div></div></div>
     <div class="settings-grid">
       <div class="field">
+        <div class="section-title">Data source</div>
+        <div class="hint">Where live quotes and price history come from.</div>
+        <select id="dataSourceInput" class="btn small" style="padding:6px 10px;">
+          <option value="yahoo">Street Signal API — free, no key (Yahoo Finance)</option>
+          <option value="twelvedata">Twelve Data — bring your own key</option>
+        </select>
+      </div>
+      <div class="field" id="serviceUrlField">
+        <div class="section-title">Service URL</div>
+        <div class="hint">The Street Signal data service to call. Defaults to the hosted one — only change this if you're self-hosting it.</div>
+        <div class="key-row">
+          <input type="text" id="serviceUrlInput" placeholder="https://...">
+          <button class="btn small primary" id="saveServiceUrlBtn" type="button">Save</button>
+        </div>
+      </div>
+      <div class="field" id="twelveDataKeyField">
         <div class="section-title">Twelve Data API key</div>
         <div class="hint">Free at twelvedata.com — used to fetch NSE/BSE quotes and daily price history. Stored only on this device.</div>
         <div class="key-row">
@@ -406,7 +422,7 @@
           <button class="btn small primary" id="saveKeyBtn" type="button">Save</button>
         </div>
       </div>
-      <div class="field">
+      <div class="field" id="twelveDataRateField">
         <div class="section-title">Rate limit</div>
         <div class="hint">Credits per minute allowed by your Twelve Data plan. Free plan is 8/min — leave some headroom.</div>
         <div class="field-row">
@@ -425,7 +441,7 @@
       <div class="field">
         <div class="section-title">About</div>
         <div class="hint">
-          Street Signal is a personal tool: it stores your watchlist and settings only in this app, on this device. Quotes are delayed per your Twelve Data plan (free tier is end-of-day / delayed, not tick-by-tick real time). The momentum screener is a transparent heuristic — every number behind its verdict is shown in the table — and is not financial advice.
+          Street Signal is a personal tool: it stores your watchlist and settings only in this app, on this device. Quotes are delayed, not tick-by-tick real time. The momentum screener is a transparent heuristic — every number behind its verdict is shown in the table — and is not financial advice.
         </div>
       </div>
     </div>
@@ -435,7 +451,8 @@
 <div class="toast" id="toast"></div>
 
 <script type="module">
-const LS_KEYS = { watchlist: 'ss.watchlist', apiKey: 'ss.apiKey', creditsPerMin: 'ss.creditsPerMin', universe: 'ss.universe', theme: 'ss.theme', autoRefresh: 'ss.autoRefresh' };
+const LS_KEYS = { watchlist: 'ss.watchlist', apiKey: 'ss.apiKey', creditsPerMin: 'ss.creditsPerMin', universe: 'ss.universe', theme: 'ss.theme', autoRefresh: 'ss.autoRefresh', dataSource: 'ss.dataSource', serviceUrl: 'ss.serviceUrl' };
+const DEFAULT_SERVICE_URL = 'https://street-signal-data.onrender.com';
 
 const DEFAULT_UNIVERSE = [
   ['RELIANCE','Reliance Industries'],['TCS','Tata Consultancy Services'],['HDFCBANK','HDFC Bank'],
@@ -474,7 +491,12 @@ let state = {
   quotes: {},      // key "SYMBOL:EXCHANGE" -> quote data
   series: {},      // key -> {closes, highs, lows, volumes} oldest->newest
   autoRefresh: load(LS_KEYS.autoRefresh, false),
+  dataSource: load(LS_KEYS.dataSource, 'yahoo'), // 'yahoo' (free, no key) or 'twelvedata' (bring your own key)
+  serviceUrl: load(LS_KEYS.serviceUrl, DEFAULT_SERVICE_URL),
 };
+
+function isYahoo() { return state.dataSource === 'yahoo'; }
+function canFetch() { return isYahoo() ? !!state.serviceUrl : !!state.apiKey; }
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -487,33 +509,57 @@ function toast(msg) {
 function keyOf(symbol, exchange) { return symbol.toUpperCase() + ':' + (exchange || 'NSE').toUpperCase(); }
 
 /* ---------------- rate-limited API client ---------------- */
-const BASE = 'https://api.twelvedata.com';
+const TWELVE_DATA_BASE = 'https://api.twelvedata.com';
 let lastBatchAt = 0;
 
 async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
+async function fetchJson(url) {
+  let res;
+  try {
+    res = await fetch(url);
+  } catch (e) {
+    throw new Error('NETWORK_BLOCKED');
+  }
+  let json;
+  try { json = await res.json(); } catch (e) { throw new Error('BAD_RESPONSE'); }
+  return json;
+}
+
 async function apiBatch(path, symbols, extraParams) {
-  if (!state.apiKey) throw new Error('NO_KEY');
   if (!symbols.length) return {};
+
+  if (isYahoo()) {
+    if (!state.serviceUrl) throw new Error('NO_SERVICE_URL');
+    const chunkSize = Math.max(1, Math.min(symbols.length, 25));
+    const out = {};
+    for (let i = 0; i < symbols.length; i += chunkSize) {
+      const chunk = symbols.slice(i, i + chunkSize);
+      if (i > 0) await sleep(300);
+      const url = new URL(path, state.serviceUrl);
+      url.searchParams.set('symbol', chunk.join(','));
+      for (const k in (extraParams || {})) url.searchParams.set(k, extraParams[k]);
+      const json = await fetchJson(url.toString());
+      if (json.status === 'error') throw new Error(json.message || 'API_ERROR');
+      if (chunk.length === 1) out[chunk[0]] = json;
+      else Object.assign(out, json);
+    }
+    return out;
+  }
+
+  if (!state.apiKey) throw new Error('NO_KEY');
   const chunkSize = Math.max(1, Math.min(symbols.length, state.creditsPerMin));
   const out = {};
   for (let i = 0; i < symbols.length; i += chunkSize) {
     const chunk = symbols.slice(i, i + chunkSize);
     const waitMs = 61000 - (Date.now() - lastBatchAt);
     if (lastBatchAt && waitMs > 0) await sleep(waitMs);
-    const url = new URL(BASE + path);
+    const url = new URL(TWELVE_DATA_BASE + path);
     url.searchParams.set('symbol', chunk.join(','));
     url.searchParams.set('apikey', state.apiKey);
     for (const k in (extraParams || {})) url.searchParams.set(k, extraParams[k]);
     lastBatchAt = Date.now();
-    let res;
-    try {
-      res = await fetch(url.toString());
-    } catch (e) {
-      throw new Error('NETWORK_BLOCKED');
-    }
-    let json;
-    try { json = await res.json(); } catch (e) { throw new Error('BAD_RESPONSE'); }
+    const json = await fetchJson(url.toString());
     if (json.status === 'error' || json.code >= 400) {
       throw new Error(json.message || 'API_ERROR');
     }
@@ -552,6 +598,7 @@ async function fetchSeries(symbolKeys, outputsize) {
 function describeFetchError(err) {
   const msg = String(err && err.message || err);
   if (msg === 'NO_KEY') return 'Add a Twelve Data API key in Settings to fetch live data.';
+  if (msg === 'NO_SERVICE_URL') return 'Set a data service URL in Settings to fetch live data.';
   if (msg === 'NETWORK_BLOCKED') return 'Live data calls are blocked here. Install Street Signal as a desktop app (button, top right) — the installed app can reach the data provider; the in-chat preview cannot.';
   return 'Could not fetch data: ' + msg;
 }
@@ -674,7 +721,7 @@ function fmtVol(n) {
 function renderWatchlist() {
   const cardsEl = document.getElementById('wlCards');
   const subEl = document.getElementById('wlSub');
-  document.getElementById('apiKeyBanner').style.display = state.apiKey ? 'none' : 'block';
+  document.getElementById('apiKeyBanner').style.display = (!isYahoo() && !state.apiKey) ? 'block' : 'none';
   subEl.textContent = state.watchlist.length
     ? state.watchlist.length + ' stock' + (state.watchlist.length === 1 ? '' : 's') + ' tracked'
     : 'No stocks yet — add your first one below.';
@@ -758,7 +805,7 @@ async function runScan() {
     ? state.watchlist.map(w => w.symbol.toUpperCase())
     : parseUniverseInput();
   if (!symbols.length) { toast('Nothing to scan.'); return; }
-  if (!state.apiKey) { toast('Add an API key in Settings first.'); return; }
+  if (!canFetch()) { toast(isYahoo() ? 'Set a data service URL in Settings first.' : 'Add an API key in Settings first.'); return; }
 
   const keys = symbols.map(s => keyOf(s, 'NSE'));
   const scanBtn = document.getElementById('scanBtn');
@@ -770,17 +817,19 @@ async function runScan() {
   document.getElementById('scanEmpty').style.display = 'none';
   document.getElementById('fetchErrorBanner').style.display = 'none';
 
-  const chunkSize = Math.max(1, Math.min(keys.length, state.creditsPerMin));
+  const chunkSize = isYahoo() ? Math.max(1, Math.min(keys.length, 25)) : Math.max(1, Math.min(keys.length, state.creditsPerMin));
   const results = [];
   let done = 0;
   try {
     for (let i = 0; i < keys.length; i += chunkSize) {
       const chunk = keys.slice(i, i + chunkSize);
-      const waitMs = 61000 - (Date.now() - lastBatchAt);
-      if (lastBatchAt && waitMs > 0) {
-        for (let t = Math.ceil(waitMs / 1000); t > 0; t--) {
-          status.textContent = `Waiting ${t}s to respect rate limit…`;
-          await sleep(1000);
+      if (!isYahoo()) {
+        const waitMs = 61000 - (Date.now() - lastBatchAt);
+        if (lastBatchAt && waitMs > 0) {
+          for (let t = Math.ceil(waitMs / 1000); t > 0; t--) {
+            status.textContent = `Waiting ${t}s to respect rate limit…`;
+            await sleep(1000);
+          }
         }
       }
       await fetchSeries(chunk, 60);
@@ -845,12 +894,40 @@ function renderScanResults(results) {
 }
 
 /* ---------------- settings ---------------- */
+function updateSettingsFieldVisibility() {
+  const yahoo = isYahoo();
+  document.getElementById('serviceUrlField').style.display = yahoo ? '' : 'none';
+  document.getElementById('twelveDataKeyField').style.display = yahoo ? 'none' : '';
+  document.getElementById('twelveDataRateField').style.display = yahoo ? 'none' : '';
+}
+function updateDataSourceLabel() {
+  document.getElementById('dataSourceLabel').textContent = isYahoo() ? 'Street Signal API (Yahoo Finance)' : 'Twelve Data';
+}
 function renderSettings() {
+  document.getElementById('dataSourceInput').value = state.dataSource;
+  document.getElementById('serviceUrlInput').value = state.serviceUrl;
   document.getElementById('apiKeyInput').value = state.apiKey;
   document.getElementById('creditsPerMinInput').value = state.creditsPerMin;
   document.getElementById('universeInput').value = state.universe;
+  updateSettingsFieldVisibility();
+  updateDataSourceLabel();
 }
 
+document.getElementById('dataSourceInput').onchange = (e) => {
+  state.dataSource = e.target.value;
+  save(LS_KEYS.dataSource, state.dataSource);
+  updateSettingsFieldVisibility();
+  updateDataSourceLabel();
+  renderWatchlist();
+  toast('Data source set to ' + (isYahoo() ? 'Street Signal API' : 'Twelve Data'));
+};
+document.getElementById('saveServiceUrlBtn').onclick = () => {
+  const v = document.getElementById('serviceUrlInput').value.trim() || DEFAULT_SERVICE_URL;
+  state.serviceUrl = v;
+  document.getElementById('serviceUrlInput').value = v;
+  save(LS_KEYS.serviceUrl, v);
+  toast('Service URL saved');
+};
 document.getElementById('saveKeyBtn').onclick = () => {
   state.apiKey = document.getElementById('apiKeyInput').value.trim();
   save(LS_KEYS.apiKey, state.apiKey);
@@ -1035,7 +1112,7 @@ renderWatchlist();
 renderSettings();
 document.getElementById('autoRefreshToggle').checked = state.autoRefresh;
 if (state.autoRefresh) setAutoRefresh(true);
-if (state.apiKey && state.watchlist.length) refreshWatchlist();
+if (canFetch() && state.watchlist.length) refreshWatchlist();
 setupDesktop();
 </script>
 </body>
